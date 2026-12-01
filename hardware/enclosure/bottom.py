@@ -6,22 +6,27 @@ from params import Params
 from shapes import box, cyl_z, keep_below, rrect_z, single
 
 
-def _cradle(p: Params, cx: float, cy: float, w: float, length: float, standoff: float) -> Part:
-    """Четыре угловые стойки: полочка под угол платы и бортик снаружи на 2 мм выше.
+def _cradle(p: Params, cx: float, cy: float, w: float, length: float, standoff: float,
+            front_inset: float = 0.0) -> Part:
+    """Четыре угловые стойки: полочка заходит под угол платы на post_ledge с каждого
+    края, бортик снаружи поднимается на 2 мм выше платы. front_inset — на столько
+    передний край самой платы дальше переднего края габарита (выступ антенны).
     Плату фиксировать каплей термоклея или двусторонним скотчем."""
     z0, zb = p.bottom_t, p.bottom_t + standoff
-    y_room = p.y_back_in - p.fit - (cy + length / 2)
+    led, g = p.post_ledge, p.post_guide
+    y0, y1 = cy - length / 2 + front_inset, cy + length / 2
+    y_room = p.y_back_in - p.fit - y1
     posts = None
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            x, y = cx + sx * w / 2, cy + sy * length / 2
-            out_y = 2.0 if sy < 0 or y_room >= 2.3 else 0.0
-            ys = sorted((y - sy * 2.0, y + sy * out_y))
+    for x, sx in ((cx - w / 2, -1), (cx + w / 2, 1)):
+        for y, sy in ((y0, -1), (y1, 1)):
+            out_y = g if sy < 0 or y_room >= g + 0.3 else 0.0
+            ys = sorted((y - sy * led, y + sy * out_y))
             ys[1] = min(ys[1], p.y_back_in - p.fit)  # не выходить за край крышки
-            post = box(min(x - 2, x + 2), max(x - 2, x + 2), ys[0], ys[1], z0 - 0.1, zb + p.pcb_t + 2)
+            xs = sorted((x - sx * led, x + sx * g))
+            post = box(xs[0], xs[1], ys[0], ys[1], z0 - 0.1, zb + p.pcb_t + 2)
             posts = post if posts is None else posts + post
     c = 0.3
-    posts -= box(cx - w / 2 - c, cx + w / 2 + c, cy - length / 2 - c, cy + length / 2 + c, zb, zb + 20)
+    posts -= box(cx - w / 2 - c, cx + w / 2 + c, y0 - c, y1 + c, zb, zb + 20)
     return posts
 
 
@@ -49,8 +54,9 @@ def bottom_plate(p: Params) -> Part:
     for i in range(p.vent_count):
         x = dx + (i - (p.vent_count - 1) / 2) * 5
         plate -= rrect_z(x, dy + 2, p.vent_w, p.vent_l, p.vent_w / 2 - 0.01, -1, t + 1)
-    plate += _cradle(p, dx, dy, p.devkit_w, p.devkit_l, p.devkit_standoff)
+    plate += _cradle(p, dx, dy, p.devkit_w, p.devkit_l, p.devkit_standoff, p.devkit_antenna_overhang)
     plate += _cradle(p, p.amp_x, p.amp_y, p.amp_w, p.amp_l, p.amp_standoff)
+    plate -= box(*p.sd_keepout)  # под гнездом microSD — ничего
     return single(plate)
 
 

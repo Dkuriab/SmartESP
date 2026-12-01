@@ -44,13 +44,17 @@ def devkit_ports(p: Params) -> dict[str, Part]:
 
 
 def devkit(p: Params) -> Part:
-    """DevKitC-1: плата, модуль WROOM на дальнем от USB конце, два гнезда USB-C."""
+    """DevKitC-1: плата, модуль WROOM на дальнем от USB конце (антенна может
+    выступать за край), два гнезда USB-C сверху и гнездо microSD снизу."""
     cx, cy = p.devkit_center
     zb = p.bottom_t + p.devkit_standoff
     zt = zb + p.pcb_t
     w, length = p.devkit_w, p.devkit_l
-    kit = box(cx - w / 2, cx + w / 2, cy - length / 2, cy + length / 2, zb, zt)
+    kit = box(cx - w / 2, cx + w / 2, p.devkit_pcb_y0, cy + length / 2, zb, zt)
     kit += box(cx - 9, cx + 9, cy - length / 2, cy - length / 2 + 25.5, zt, zt + 3.1)
+    x0, x1, y0, y1, _, _ = p.sd_keepout
+    m = p.sd_margin
+    kit += box(x0 + m, x1 - m, y0 + m, y1 - m, zb - p.sd_h, zb + 0.01)
     for port in devkit_ports(p).values():
         kit += port
     return kit

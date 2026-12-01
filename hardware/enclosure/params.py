@@ -74,8 +74,19 @@ class Params:
     block_len: float = 16.0  # длина угловых блоков под винты (выбор)
 
     # --- ESP32-S3 DevKitC-1 N16R8 ---
-    devkit_l: float = 63.5  # длина платы (типовой)
-    devkit_w: float = 28.0  # ширина платы (типовой)
+    devkit_l: float = 57.0  # длина платы (замер, с антенной)
+    devkit_w: float = 28.0  # ширина платы (замер, с антенной)
+    devkit_antenna_overhang: float = 0.0  # насколько антенна модуля выступает за край
+    # платы на дальнем от USB конце (не измерено — проверить; полочки встают под край платы)
+    sd_w: float = 15.0  # гнездо microSD снизу платы: поперёк платы, по X (типовой)
+    sd_l: float = 14.0  # вдоль платы, по Y (типовой)
+    sd_h: float = 2.0  # высота под платой (замер)
+    sd_from_end: float = 0.0  # от края платы (конец без USB) до гнезда — положение
+    # не измерено: проверить по своей плате (типовой — у края, по центру ширины)
+    sd_x: float = 0.0  # смещение центра гнезда от продольной оси платы по X (типовой)
+    sd_margin: float = 0.5  # запас вокруг гнезда, куда стойкам нельзя (выбор)
+    post_ledge: float = 1.5  # насколько полочка стойки заходит под плату от каждого края (выбор, ≤ 2,5)
+    post_guide: float = 2.0  # толщина бортика стойки снаружи платы (выбор)
     pcb_t: float = 1.6  # толщина плат (типовой)
     usb_offset: float = 4.0  # центр порта «USB» от продольной оси платы по X (типовой, порты ~8 мм)
     uart_offset: float = -4.0  # центр порта «UART» (остаётся внутри) (типовой)
@@ -211,6 +222,22 @@ class Params:
         """(x, y) центра платы DevKit: порт «USB» ровно против выреза."""
         y = self.y_back_in + self.usb_wall_relief - self.devkit_back_gap - self.devkit_l / 2
         return (self.usb_x - self.usb_offset, y)
+
+    @property
+    def devkit_pcb_y0(self) -> float:
+        """Передний край самой платы DevKit (без выступающей антенны)."""
+        return self.devkit_center[1] - self.devkit_l / 2 + self.devkit_antenna_overhang
+
+    @property
+    def sd_keepout(self) -> tuple[float, float, float, float, float, float]:
+        """(x0, x1, y0, y1, z0, z1) зоны под гнездом microSD с запасом: сюда не заходит
+        ничего с крышки дна."""
+        cx, _ = self.devkit_center
+        x, m = cx + self.sd_x, self.sd_margin
+        y0 = self.devkit_pcb_y0 + self.sd_from_end
+        zb = self.bottom_t + self.devkit_standoff
+        return (x - self.sd_w / 2 - m, x + self.sd_w / 2 + m, y0 - m, y0 + self.sd_l + m,
+                zb - self.sd_h - m, zb)
 
     @property
     def usb_port_z(self) -> float:
