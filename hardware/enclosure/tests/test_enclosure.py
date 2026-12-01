@@ -119,6 +119,23 @@ def test_sd_keepout_is_clear(parts: Parts) -> None:
     assert _overlap(parts.bottom_plate, inner) < 1e-6
 
 
+def test_devkit_pcb_supported_and_antenna_clear(parts: Parts) -> None:
+    """Передние полочки — под самой платой (а не под антенной), выступ антенны свободен."""
+    assert P.devkit_pcb_l == pytest.approx(P.devkit_l - P.devkit_antenna_overhang)
+    cx, cy = P.devkit_center
+    zb = P.bottom_t + P.devkit_standoff
+    y0 = P.devkit_pcb_y0
+    for sx in (-1, 1):
+        edge = cx + sx * P.devkit_w / 2
+        xs = sorted((edge, edge - sx * P.post_ledge))
+        under_pcb = box(xs[0], xs[1], y0, y0 + P.post_ledge, zb - 0.5, zb)
+        assert _overlap(parts.bottom_plate, under_pcb) > 0.5
+    mw = P.module_w / 2 + 0.5
+    antenna = box(cx - mw, cx + mw, cy - P.devkit_l / 2 - 0.5, y0, zb, zb + P.pcb_t + 5)
+    assert _overlap(parts.bottom_plate, antenna) < 1e-6
+    assert _overlap(parts.body, antenna) < 1e-6
+
+
 def test_mic_hole_over_mic(parts: Parts) -> None:
     mx, my = P.mic_center
     probe = box(mx - 0.5, mx + 0.5, my - 0.5, my + 0.5, P.z_ceiling - 2, P.size + 1)

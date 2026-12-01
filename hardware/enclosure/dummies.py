@@ -51,7 +51,8 @@ def devkit(p: Params) -> Part:
     zt = zb + p.pcb_t
     w, length = p.devkit_w, p.devkit_l
     kit = box(cx - w / 2, cx + w / 2, p.devkit_pcb_y0, cy + length / 2, zb, zt)
-    kit += box(cx - 9, cx + 9, cy - length / 2, cy - length / 2 + 25.5, zt, zt + 3.1)
+    mw = p.module_w / 2
+    kit += box(cx - mw, cx + mw, cy - length / 2, cy - length / 2 + 25.5, zt, zt + 3.1)
     x0, x1, y0, y1, _, _ = p.sd_keepout
     m = p.sd_margin
     kit += box(x0 + m, x1 - m, y0 + m, y1 - m, zb - p.sd_h, zb + 0.01)
