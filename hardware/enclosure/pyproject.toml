@@ -1,0 +1,20 @@
+[project]
+name = "smartesp-enclosure"
+version = "0.1.0"
+description = "Параметрический корпус колонки SmartESP («Кузя») для 3D-печати"
+requires-python = "==3.12.*"
+dependencies = [
+    "build123d==0.13.0",
+    "matplotlib==3.11.2",
+    "numpy==2.5.5",
+    "trimesh==5.2.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
