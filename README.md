@@ -79,6 +79,14 @@
 
 Модуль: ESP32-S3-WROOM **N16R8** (16 МБ флеша, 8 МБ PSRAM).
 
+## Корпус
+
+Корпус для 3D-печати — куб 128 мм с решёткой спереди, закрытой камерой динамика ~1 л
+и отсеком электроники снизу — лежит в [`hardware/enclosure/`](hardware/enclosure/README.md):
+параметрическая модель на Python (build123d), STL и STEP собираются командой
+`cd hardware/enclosure && uv run python enclosure.py`. Там же — что купить, как печатать
+и собирать.
+
 ## Сборка в Arduino IDE
 
 Скетч — `firmware/SmartEsp/SmartEsp.ino` (открывать его, а не корень репозитория:
