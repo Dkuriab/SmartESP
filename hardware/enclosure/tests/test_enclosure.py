@@ -100,6 +100,25 @@ def test_parts_do_not_collide(parts: Parts) -> None:
         assert _overlap(a, b) < 0.5, f"{na} пересекается с {nb}"
 
 
+def test_sd_keepout_is_clear(parts: Parts) -> None:
+    """Под гнездом microSD ничего нет, гнездо — под платой, полочки стоек не глубже 2,5 мм."""
+    keep = box(*P.sd_keepout)
+    assert _overlap(parts.bottom_plate, keep) < 1e-6
+    assert _overlap(parts.body, keep) < 1e-6
+    cx, cy = P.devkit_center
+    x0, x1, y0, y1, _, _ = P.sd_keepout
+    m = P.sd_margin
+    assert cx - P.devkit_w / 2 <= x0 + m and x1 - m <= cx + P.devkit_w / 2
+    assert P.devkit_pcb_y0 <= y0 + m and y1 - m <= cy + P.devkit_l / 2
+    assert P.post_ledge <= 2.5
+    # полочки: под платой стойки занимают только полосы шириной post_ledge у краёв
+    zb = P.bottom_t + P.devkit_standoff
+    inner = box(cx - P.devkit_w / 2 + P.post_ledge + 0.01, cx + P.devkit_w / 2 - P.post_ledge - 0.01,
+                P.devkit_pcb_y0 + P.post_ledge + 0.01, cy + P.devkit_l / 2 - P.post_ledge - 0.01,
+                P.bottom_t + 0.5, zb)
+    assert _overlap(parts.bottom_plate, inner) < 1e-6
+
+
 def test_mic_hole_over_mic(parts: Parts) -> None:
     mx, my = P.mic_center
     probe = box(mx - 0.5, mx + 0.5, my - 0.5, my + 0.5, P.z_ceiling - 2, P.size + 1)
