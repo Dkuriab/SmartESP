@@ -13,6 +13,7 @@ import httpx
 
 from smartesp.contracts import ChatMessage, ExecutorError, Reasoning, ReplyPart, ToolSpec
 
+from .call_stats import CallStats
 from .ollama_executor import STREAM_READ_TIMEOUT_S
 from .openai_format import DONE, ToolCallParts, error_detail, messages_payload, sse_chunk, tool_payload
 
@@ -157,25 +158,47 @@ class OpenAIChatExecutor:
                     yield part
 
     async def _stream(self, body: dict[str, Any]) -> AsyncGenerator[ReplyPart]:
+        stats = CallStats(self._service, self._model, self._reasoning, body)
+        try:
+            async for part in self._stream_parts(body, stats):
+                yield part
+        except BaseException:
+            _log.info("%s", stats.summary(failed=True))
+            raise
+        _log.info("%s", stats.summary())
+        if stats.thought_while_off():
+            _log.warning(
+                "%s: модель «%s» думает, хотя рассуждение выключено (%d симв. размышлений до ответа) — "
+                "выключите размышления в настройках модели, иначе ответ ждёт их",
+                self._service,
+                self._model,
+                stats.reasoning_chars,
+            )
+
+    async def _stream_parts(self, body: dict[str, Any], stats: CallStats) -> AsyncGenerator[ReplyPart]:
         sent_reasoning = self._send_reasoning and bool(self._reasoning_fields())
         try:
             async with self._http().stream("POST", self._url, json=body, headers=self._headers()) as response:
+                stats.responded()
                 if response.status_code != httpx.codes.OK:
                     raise self._status_error(response.status_code, await response.aread(), sent_reasoning)
                 calls, text = ToolCallParts(), self._text_filter()
                 async for line in response.aiter_lines():
-                    for part in self._line_parts(line, calls, text):
+                    for part in self._line_parts(line, calls, text, stats):
                         yield part
                     if line.strip() == DONE:
                         break
                 if rest := text.end():
+                    stats.shown(rest)
                     yield ReplyPart(rest)
                 for part in calls.parts():
                     yield part
         except httpx.HTTPError as exc:
             raise self._connect_error(exc) from exc
 
-    def _line_parts(self, line: str, calls: ToolCallParts, text: TextFilter) -> list[ReplyPart]:
+    def _line_parts(
+        self, line: str, calls: ToolCallParts, text: TextFilter, stats: CallStats
+    ) -> list[ReplyPart]:
         """Текст из строки SSE; вызовы копятся в calls; ошибка в потоке — ExecutorError."""
         data = sse_chunk(line)
         if data is None:
@@ -183,10 +206,13 @@ class OpenAIChatExecutor:
         if data.get("error"):
             detail = error_detail(json.dumps(data).encode())
             raise ExecutorError(f"{self._service} оборвал ответ модели «{self._model}»: {detail}")
+        stats.usage(data)
         parts: list[ReplyPart] = []
         for choice in data.get("choices") or []:
             delta = cast(dict[str, Any], cast(dict[str, Any], choice).get("delta") or {})
+            stats.delta(delta)
             if delta.get("content") and (shown := text.feed(str(delta["content"]))):
+                stats.shown(shown)
                 parts.append(ReplyPart(shown))
             calls.add(delta)
         return parts
