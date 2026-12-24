@@ -18,7 +18,7 @@
 #include "src/echo_calibrator/EchoCalibrator.h"
 #include "src/audio_stats/AudioStats.h"
 
-constexpr const char* FW_VERSION = "0.8.0";
+constexpr const char* FW_VERSION = "0.9.0";
 constexpr size_t AUDIO_BLOCK = 512;  // 32 мс
 
 AudioOut audioOut;
