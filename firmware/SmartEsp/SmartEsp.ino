@@ -16,6 +16,7 @@
 #include "src/updater/Updater.h"
 #include "src/stream_player/StreamPlayer.h"
 #include "src/echo_calibrator/EchoCalibrator.h"
+#include "src/audio_stats/AudioStats.h"
 
 constexpr const char* FW_VERSION = "0.8.0";
 constexpr size_t AUDIO_BLOCK = 512;  // 32 мс
@@ -32,6 +33,7 @@ Session session;
 Updater updater;
 StreamPlayer streamPlayer;
 EchoCalibrator echoCalibrator;
+AudioStats audioStats;
 
 int16_t micBlock[AUDIO_BLOCK];
 int16_t refBlock[AUDIO_BLOCK];
@@ -99,6 +101,7 @@ void setup() {
                     .cutoff = WAKE_MODEL_CUTOFF,
                     .window = WAKE_MODEL_WINDOW});
   }
+  audioStats.begin({.wakeCutoff = wakeWord.cutoff()});
   passSounds();  // до первого hello: в нём хэши сохранённых звуков
   // Сеть и ядро — без зашитых адресов: Wi-Fi из флеша (или с телефона), ядро — поиском mDNS.
   netSettings.begin();
@@ -129,15 +132,17 @@ void loop() {
 
   size_t n;
 
-  // Микрофон + образец → обработка звука и запись калибровки эха.
+  // Микрофон + образец → обработка звука, запись калибровки эха и статистика звука.
   while ((n = audioIn.read(micBlock, refBlock, AUDIO_BLOCK)) > 0) {
     voiceFrontend.feed(micBlock, refBlock, n);
     echoCalibrator.feed(micBlock, refBlock, n);
+    audioStats.addInput(micBlock, refBlock, n);
   }
 
-  // Очищенный звук → поиск слова; слово (с громкостью) → сценарий.
+  // Очищенный звук → поиск слова и статистика; слово (с громкостью) → сценарий.
   while ((n = voiceFrontend.readForWake(audioBlock, AUDIO_BLOCK)) > 0) {
     wakeWord.feed(audioBlock, n);
+    audioStats.addClean(audioBlock, n);
   }
   if (wakeWord.poll()) {
     session.onVoiceEvent(VoiceEvent{VoiceEventType::WakeWord, voiceFrontend.level()});
@@ -201,6 +206,18 @@ void loop() {
   ClientEvent echoEvent;
   while (echoCalibrator.pollStatus(echoEvent)) {
     serverLink.sendEvent(echoEvent);
+  }
+
+  // Статистика звука, пока динамик играет (и 3 с после): вероятность слова, сдвиг образца → отчёт → сервер.
+  float wakeMean, wakeRaw;
+  wakeWord.takePeak(wakeMean, wakeRaw);
+  audioStats.addWakeScore(wakeMean, wakeRaw);
+  audioStats.setPlaying(playing);
+  audioStats.setEchoDelay(echoCalibrator.delayMs());
+  audioStats.loop(millis());
+  ClientEvent statsEvent;
+  while (audioStats.pollStatus(statsEvent)) {
+    serverLink.sendEvent(statsEvent);
   }
 
   // Действия сценария → модули: каждое действие — один вызов одного модуля.
