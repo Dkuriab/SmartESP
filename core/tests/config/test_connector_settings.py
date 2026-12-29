@@ -413,6 +413,6 @@ def test_repo_manifests_fit_the_api_schema() -> None:
     from smartesp.api.schemas import ConnectorSettingOut
 
     repo = Path(__file__).resolve().parents[3]
-    for manifest in sorted(repo.glob("connectors/*/smartesp.json")):
-        for setting in json.loads(manifest.read_text(encoding="utf-8")).get("settings", []):
+    for manifest_file in sorted(repo.glob("connectors/*/smartesp.json")):
+        for setting in json.loads(manifest_file.read_text(encoding="utf-8")).get("settings", []):
             ConnectorSettingOut(key=setting["key"], title=setting["title"], type=setting.get("type", "text"))
