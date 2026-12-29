@@ -13,6 +13,7 @@ from typing import Any
 from smartesp.contracts import Delivery, DeviceInfo, StreamCommand, StreamListener, StreamReport
 
 from .arbiter import Arbiter
+from .audio_stats import AudioStats, log_audio_stats
 from .echo import EchoStates
 from .echo_status import EchoStatus
 from .messages import DeviceMessage, Played, UpdateStatus, cancel_turn
@@ -177,13 +178,15 @@ class CoreTurns(SpeakerSettings):
         self._streams.use_listener(listener)
 
     def _on_extra(self, session: Session, message: DeviceMessage | None) -> None:
-        """Сообщения вне ходов: ход обновления по воздуху и отчёт потока; прочее — мимо."""
+        """Сообщения вне ходов: обновление по воздуху, поток, эхо, статистика звука; прочее — мимо."""
         if isinstance(message, UpdateStatus):
             self._updates.apply(session.device_id, message)
         elif isinstance(message, StreamReport):
             self._streams.report(session.device_id, message)
         elif isinstance(message, EchoStatus):
             self._echo.apply(session.device_id, message)
+        elif isinstance(message, AudioStats):
+            log_audio_stats(session.device_id, message)
 
     async def record(self, device_id: str, timeout_s: float = RECORD_TIMEOUT_S) -> bytes | None:
         """Пишет одну фразу с колонки мимо разговора (для обучения): listen новым ходом ядра, колонка

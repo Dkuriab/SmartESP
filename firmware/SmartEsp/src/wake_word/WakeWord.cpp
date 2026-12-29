@@ -1,5 +1,6 @@
 #include "WakeWord.h"
 
+#include <atomic>
 #include <new>
 
 #include "WakeFeatures.h"
@@ -27,6 +28,7 @@ constexpr size_t ARENA_SLACK = 4096;
 constexpr uint8_t MAX_WINDOW = 32;
 constexpr uint32_t FEATURE_STEP_MS = 10;
 constexpr uint32_t LOG_PERIOD_MS = 1000;
+constexpr uint32_t PEAK_SCALE = 65535;  // наибольшая средняя вероятность хранится как доля ×PEAK_SCALE
 
 using OpResolver = tflite::MicroMutableOpResolver<OP_COUNT>;
 
@@ -40,6 +42,13 @@ bool addOps(OpResolver& resolver) {
          resolver.AddReadVariable() == kTfLiteOk && resolver.AddReshape() == kTfLiteOk &&
          resolver.AddSplitV() == kTfLiteOk && resolver.AddStridedSlice() == kTfLiteOk &&
          resolver.AddVarHandle() == kTfLiteOk;
+}
+
+// Поднимает peak до value (пишет одна задача, сбрасывает loop() через exchange).
+void raise(std::atomic<uint32_t>& peak, uint32_t value) {
+  uint32_t current = peak.load(std::memory_order_relaxed);
+  while (value > current && !peak.compare_exchange_weak(current, value, std::memory_order_relaxed)) {
+  }
 }
 
 bool fail(const char* message) {
@@ -76,6 +85,9 @@ struct WakeWord::State {
 
   volatile uint32_t detections = 0;  // пишет задача
   uint32_t polled = 0;               // читает poll()
+  // Наибольшие вероятности с прошлого takePeak(): поднимает задача, забирает и обнуляет loop().
+  std::atomic<uint32_t> peakMean{0};  // средняя, доля ×PEAK_SCALE
+  std::atomic<uint32_t> peakRaw{0};   // одиночная, 0..255
 
   static void taskEntry(void* self) { static_cast<State*>(self)->run(); }
   void run();
@@ -186,6 +198,19 @@ bool WakeWord::poll() {
   return true;
 }
 
+void WakeWord::takePeak(float& mean, float& raw) {
+  if (!state_) {
+    mean = raw = 0.0f;
+    return;
+  }
+  mean = state_->peakMean.exchange(0, std::memory_order_relaxed) / static_cast<float>(PEAK_SCALE);
+  raw = state_->peakRaw.exchange(0, std::memory_order_relaxed) / 255.0f;
+}
+
+float WakeWord::cutoff() const {
+  return state_ ? state_->cutoff : 1.0f;
+}
+
 void WakeWord::State::run() {
   int16_t pcm[READ_SAMPLES];
   uint16_t frame[WakeFeatures::CHANNELS];
@@ -233,12 +258,17 @@ void WakeWord::State::onProbability(uint8_t probability) {
   if (probabilityCount < window) {
     probabilityCount++;
   }
-  if (probabilityCount < window || quietMs > 0) {
+  raise(peakRaw, probability);
+  if (probabilityCount < window) {
     return;
   }
   uint32_t sum = 0;
   for (uint8_t i = 0; i < window; i++) {
     sum += probabilities[i];
+  }
+  raise(peakMean, sum * PEAK_SCALE / (255u * window));  // и в паузе после срабатывания — для отчёта
+  if (quietMs > 0) {
+    return;
   }
   const float mean = sum / (255.0f * window);
   if (mean <= cutoff) {

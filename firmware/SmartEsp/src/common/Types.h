@@ -155,6 +155,25 @@ enum class EchoError : uint8_t {
   Weak,   // микрофон не услышал шум уверенно (громкость 0, шумно, далеко)
 };
 
+// ---------- статистика звука (audio_stats, прошивка 0.9.0) ----------
+
+// Сводка звука за окно ~1 с: пока колонка играет и ещё 3 с после (диагностика эхоподавления).
+// Уровни — дБFS (−100 — тишина).
+struct AudioStatsReport {
+  uint32_t samples;     // пар «микрофон + образец» за окно (16 кГц: 16000 — без потерь)
+  float micRms;         // сырой микрофон (до AFE)
+  float micPeak;
+  uint32_t micClipped;  // отсчётов микрофона с |x| ≥ 32000
+  float refRms;         // образец: звук динамика, поданный в AFE
+  uint32_t refClipped;  // отсчётов образца с |x| ≥ 32000
+  float cleanRms;       // очищенный звук AFE (тот, что слушает слово пробуждения)
+  float wakeMax;        // наибольшая средняя (по окну модели) вероятность слова, 0..1
+  float wakeRawMax;     // наибольшая одиночная вероятность слова, 0..1
+  float wakeCutoff;     // порог средней вероятности
+  uint16_t delayMs;     // сдвиг образца эха сейчас, мс
+  bool playing;         // динамик звучал в этом окне (ответ, сигнал, музыка)
+};
+
 // hello шлёт сам server_link при подключении, поэтому его здесь нет.
 enum class ClientEventType : uint8_t {
   Wake,
@@ -166,6 +185,7 @@ enum class ClientEventType : uint8_t {
   UpdateStatus,  // ход и итог обновления по воздуху (updater)
   StreamStatus,  // состояние потока звука (stream_player): turn — номер потока, bytes — доиграно
   EchoStatus,    // калибровка эха (echo_calibrator)
+  AudioStats,    // статистика звука за ~1 с (audio_stats)
 };
 
 struct ClientEvent {
@@ -189,6 +209,8 @@ struct ClientEvent {
   uint16_t delayMs;     // сдвиг образца сейчас (после калибровки — новый), мс
   uint16_t previousMs;  // сдвиг до калибровки, мс
   float confidence;     // уверенность калибровки 0..1
+  // только для AudioStats
+  AudioStatsReport audio;
 };
 
 // ---------- команды сервер → ESP ----------

@@ -36,6 +36,14 @@ class WakeWord {
   // true один раз на каждое срабатывание. Вызывать из одной задачи (loop()).
   bool poll();
 
+  // Наибольшие вероятности слова (0..1) с прошлого вызова, и сброс: mean — средняя по окну
+  // (её сравнивают с порогом), raw — одиночная. Для диагностики (audio_stats). Безопасно из
+  // loop(); до begin() — нули.
+  void takePeak(float& mean, float& raw);
+
+  // Порог средней вероятности загруженной модели; до begin() — 1.
+  float cutoff() const;
+
  private:
   struct State;
   State* state_ = nullptr;  // всё внутреннее — в WakeWord.cpp

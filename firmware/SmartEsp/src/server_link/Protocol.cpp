@@ -1,5 +1,6 @@
 #include "Protocol.h"
 
+#include "AudioStatsMessage.h"
 #include "EchoMessages.h"
 
 #include <ArduinoJson.h>
@@ -22,6 +23,7 @@ const char* eventTypeName(ClientEventType type) {
     case ClientEventType::UpdateStatus: return "update_status";
     case ClientEventType::StreamStatus: return "stream_status";
     case ClientEventType::EchoStatus: return "echo_status";
+    case ClientEventType::AudioStats: return "audio_stats";
   }
   return "";
 }
@@ -231,6 +233,9 @@ size_t encodeClientEvent(const ClientEvent& event, char* out, size_t capacity) {
   }
   if (event.type == ClientEventType::EchoStatus) {
     encodeEchoStatus(event, doc);
+  }
+  if (event.type == ClientEventType::AudioStats) {
+    encodeAudioStats(event, doc);
   }
   if (event.type == ClientEventType::UpdateStatus) {
     doc.remove("turn");

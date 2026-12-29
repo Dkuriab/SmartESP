@@ -9,6 +9,7 @@ from typing import Any
 
 from smartesp.contracts import StreamReport
 
+from .audio_stats import AudioStats, parse_audio_stats
 from .echo_status import EchoStatus, parse_echo_status
 from .hello import Hello, parse_hello
 
@@ -93,6 +94,7 @@ DeviceMessage = (
     | UpdateStatus
     | StreamReport
     | EchoStatus
+    | AudioStats
 )
 
 
@@ -216,6 +218,7 @@ _PARSERS = {
     "update_status": _parse_update_status,
     "stream_status": _parse_stream_status,
     "echo_status": parse_echo_status,
+    "audio_stats": parse_audio_stats,
 }
 
 

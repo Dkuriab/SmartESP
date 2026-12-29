@@ -27,6 +27,7 @@ size_t encodeHello(const char* fwVersion, const char* deviceId, char* out, size_
 // "done":байт,"total":байт,"error":""|"busy"|"download"|"size"|"hash"|"write"|"storage"}.
 // stream_status (протокол 5) — без turn: {"stream":N,"state":"playing"|"ended"|"stopped"|"failed",
 // "played":байт,"error":""|"download"|"rate"}.
+// audio_stats (прошивка 0.9.0, протокол тот же) — без turn, см. AudioStatsMessage.h.
 size_t encodeClientEvent(const ClientEvent& event, char* out, size_t capacity);
 
 // Разбирает команду сервера. false — не JSON, неизвестный type или не хватает полей.
